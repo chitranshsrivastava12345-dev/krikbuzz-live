@@ -1,0 +1,33 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { prisma } from '../db.js';
+import { auth,adminOnly } from '../middleware/auth.js';
+import { moderate,answerQuestion,inningsSummary } from '../services/ai.js';
+import { createDelivery } from '../services/simulator.js';
+const router=Router();
+router.get('/',async(_req,res)=>res.json(await prisma.match.findMany({orderBy:{createdAt:'desc'}})));
+router.get('/:id/balls',async(req,res)=>{const since=Math.max(0,Number(req.query.since)||0);const balls=await prisma.ball.findMany({where:{matchId:req.params.id,seq:{gt:since}},orderBy:{seq:'asc'}});res.json({balls});});
+router.post('/:id/predictions',auth,async(req,res)=>{const parsed=z.object({innings:z.number().int().positive(),over:z.number().int().nonnegative(),bucket:z.enum(['0-5','6-10','11+'])}).safeParse(req.body);if(!parsed.success)return res.status(400).json({error:'Invalid prediction'});const {innings,over,bucket}=parsed.data;const existing=await prisma.ball.findFirst({where:{matchId:req.params.id,innings,over}});if(existing)return res.status(409).json({error:'This over has already started; predictions are locked'});try{const p=await prisma.prediction.create({data:{matchId:req.params.id,userId:req.user.id,innings,over,bucket}});res.status(201).json(p);}catch(e){if(e.code==='P2002')return res.status(409).json({error:'You already predicted for this over'});throw e;}});
+router.get('/:id/leaderboard',async(req,res)=>{const rows=await prisma.prediction.groupBy({by:['userId'],where:{matchId:req.params.id},_sum:{points:true},orderBy:{_sum:{points:'desc'}},take:50});const users=await prisma.user.findMany({where:{id:{in:rows.map(r=>r.userId)}},select:{id:true,name:true}});res.json({leaderboard:rows.map(r=>({user:users.find(u=>u.id===r.userId),points:r._sum.points||0}))});});
+router.post('/:id/chat',auth,async(req,res)=>{const text=String(req.body?.text||'').trim();if(!text||text.length>500)return res.status(400).json({error:'Message must be 1–500 characters'});const allowed=await moderate(text);if(!allowed)return res.status(422).json({error:'Message blocked by moderation'});const since=new Date(Date.now()-10000);const count=await prisma.chatMessage.count({where:{matchId:req.params.id,userId:req.user.id,createdAt:{gte:since}}});if(count>=5)return res.status(429).json({error:'Maximum 5 messages per 10 seconds'});const message=await prisma.chatMessage.create({data:{matchId:req.params.id,userId:req.user.id,text},include:{user:{select:{id:true,name:true}}}});req.app.get('io').to(`match:${req.params.id}`).emit('chat',message);res.status(201).json(message);});
+router.get('/:id/chat',async(req,res)=>{const messages=await prisma.chatMessage.findMany({where:{matchId:req.params.id},include:{user:{select:{id:true,name:true}}},orderBy:{createdAt:'desc'},take:50});res.json({messages:messages.reverse()});});
+router.post('/:id/ask',async(req,res)=>{
+  const question=String(req.body?.question||'').trim();
+  if(!question||question.length>500)return res.status(400).json({error:'Question must be 1–500 characters'});
+  const balls=await prisma.ball.findMany({where:{matchId:req.params.id},orderBy:{seq:'asc'}});
+  if(!balls.length)return res.json({answer:"I don't have enough match data to answer that yet."});
+  const innings=balls.at(-1).innings;
+  const current=balls.filter(b=>b.innings===innings);
+  const legal=current.filter(b=>b.legal).length;
+  const runs=current.reduce((s,b)=>s+b.runs,0);
+  const facts=[{runs,wickets:current.filter(b=>b.wicket).length,overs:`${Math.floor(legal/6)}.${legal%6}`,runRate:legal?(runs/(legal/6)).toFixed(2):'0.00',topScorer:null,balls:current.length}];
+  res.json({answer:await answerQuestion(question,facts)});
+});
+router.get('/:id/innings/:innings/summary',async(req,res)=>{
+  const innings=Number(req.params.innings);
+  if(!Number.isInteger(innings)||innings<1)return res.status(400).json({error:'Invalid innings'});
+  const balls=await prisma.ball.findMany({where:{matchId:req.params.id,innings},orderBy:{seq:'asc'}});
+  res.json(await inningsSummary(balls));
+});
+router.post('/:id/simulate',auth,adminOnly,async(req,res)=>{const ball=await createDelivery(req.params.id,req.app.get('io'));res.status(201).json(ball);});
+export default router;

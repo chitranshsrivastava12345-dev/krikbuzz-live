@@ -1,0 +1,77 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  FAN
+  ADMIN
+}
+model User {
+  id String @id @default(cuid())
+  email String @unique
+  passwordHash String
+  name String
+  role Role @default(FAN)
+  createdAt DateTime @default(now())
+  predictions Prediction[]
+  chats ChatMessage[]
+}
+model Match {
+  id String @id
+  title String
+  status String @default("LIVE")
+  teamA String
+  teamB String
+  nextSeq Int @default(0)
+  createdAt DateTime @default(now())
+  balls Ball[]
+  predictions Prediction[]
+  chats ChatMessage[]
+}
+model Ball {
+  id String @id @default(cuid())
+  matchId String
+  seq Int
+  innings Int
+  over Int
+  ball Int
+  runs Int
+  batterRuns Int
+  extras Int @default(0)
+  wicket Boolean @default(false)
+  legal Boolean @default(true)
+  commentary String?
+  createdAt DateTime @default(now())
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  @@unique([matchId, seq])
+  @@index([matchId, innings, over])
+}
+model Prediction {
+  id String @id @default(cuid())
+  matchId String
+  userId String
+  innings Int
+  over Int
+  bucket String
+  points Int @default(0)
+  scored Boolean @default(false)
+  createdAt DateTime @default(now())
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@unique([matchId, userId, innings, over])
+}
+model ChatMessage {
+  id String @id @default(cuid())
+  matchId String
+  userId String
+  text String
+  createdAt DateTime @default(now())
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([matchId, createdAt])
+}
