@@ -8,7 +8,7 @@
     "build": "prisma generate",
     "prisma:generate": "prisma generate",
     "db:push": "prisma db push",
-    "db:migrate": "prisma migrate deploy",
+    "db:migrate": "prisma migrate resolve --rolled-back 20261224000000_add_match_next_seq 2>/dev/null || true; prisma migrate deploy",
     "test": "node --test"
   },
   "dependencies": {
