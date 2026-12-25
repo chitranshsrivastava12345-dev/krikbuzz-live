@@ -18,9 +18,9 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: FRONTEND_URL
-        sync: false
+        value: https://krikbuzz-live-bice-nine.vercel.app
       - key: CLIENT_ORIGIN
-        sync: false
+        value: https://krikbuzz-live-bice-nine.vercel.app
       - key: AI_PROVIDER
         value: groq
       - key: GEMINI_API_KEY

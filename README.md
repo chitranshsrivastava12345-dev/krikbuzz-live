@@ -161,7 +161,7 @@ Tests cover moderation, grounded Ask Match responses, innings highlights, delive
 
 1. Create a PostgreSQL database and Redis instance.
 2. Create a Render Web Service from `render.yaml`.
-3. Set `DATABASE_URL`, `REDIS_URL`, `FRONTEND_URL`, `CLIENT_ORIGIN`, and AI keys.
+3. Set `DATABASE_URL`, `REDIS_URL`, and AI keys. `FRONTEND_URL` and `CLIENT_ORIGIN` are preconfigured for `https://krikbuzz-live-bice-nine.vercel.app`.
 4. Use `/api/health` for health checks.
 5. Render migrations run from `npm run db:migrate -w server`.
 
